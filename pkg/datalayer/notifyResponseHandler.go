@@ -44,9 +44,9 @@ func notifyResponseCallbackGo(result Result, cNotifyItems unsafe.Pointer, count 
 		onNotify(result, nil)
 	} else {
 		nis := (*[1 << 30]C.NotifyItem)(cNotifyItems)[:count:count]
-		notifyItems := make([]NotifyItem, 0, count)
+		notifyItems := make([]NotifyItemInternal, 0, count)
 		for _, ni := range nis {
-			notifyItems = append(notifyItems, NotifyItem{
+			notifyItems = append(notifyItems, NotifyItemInternal{
 				Data: Variant{this: ni.data},
 				Info: Variant{this: ni.info},
 			})

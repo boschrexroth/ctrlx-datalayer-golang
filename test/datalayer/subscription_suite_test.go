@@ -167,3 +167,97 @@ func (suite *ClientSubscriptionTestSuite) TestClientUnSubscription() {
 	close(done1)
 	close(done2)
 }
+
+func (suite *ClientSubscriptionTestSuite) TestClientSubscriptionDetailed() {
+	client := suite.initClient()
+	defer datalayer.DeleteClient(client)
+	suite.True(client.IsConnected())
+
+	done := make(chan bool)
+
+	cm := map[string]bool{
+		addressInt1: false,
+		addressInt2: false,
+	}
+
+	onSubscribe := func(result datalayer.Result, items []datalayer.NotifyItem) {
+		suite.Equal(datalayer.Result(0), result)
+		for _, i := range items {
+			fmt.Println("response: ", i.Address(), " ", i.Data.GetUint32())
+			cm[i.Address()] = true
+		}
+		for _, b := range cm {
+			if !b {
+				return
+			}
+		}
+		done <- true
+	}
+
+	s, r := client.CreateSubscriptionDetailed("mySub", datalayer.DefaultSubscriptionProperties(), onSubscribe)
+	suite.Equal(datalayer.Result(0), r)
+	suite.NotNil(s)
+
+	r = s.Subscribe(addressInt1,
+		addressInt2)
+	suite.Equal(datalayer.Result(0), r)
+
+	suite.Equal(s.Id(), "mySub")
+	suite.True(len(s.Addresses()) == 2)
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		suite.Fail("callback timeout")
+	}
+
+	suite.NotPanics(func() { client.DeleteSubscription(s) })
+	close(done)
+}
+
+func (suite *ClientSubscriptionTestSuite) TestModifyClientSubscription() {
+	client := suite.initClient()
+	defer datalayer.DeleteClient(client)
+	suite.True(client.IsConnected())
+
+	done := make(chan bool)
+
+	cm := map[string]bool{
+		addressInt1: false,
+		addressInt2: false,
+	}
+
+	onSubscribe := func(result datalayer.Result, items map[string]datalayer.Variant) {
+		suite.Equal(datalayer.Result(0), result)
+		for k, v := range items {
+			fmt.Println(k, " ", v.GetUint32())
+			cm[k] = true
+		}
+		for _, b := range cm {
+			if !b {
+				return
+			}
+		}
+		done <- true
+	}
+
+	s, r := client.CreateSubscription("mySub", datalayer.DefaultSubscriptionProperties(), onSubscribe)
+	suite.Equal(datalayer.Result(0), r)
+	suite.NotNil(s)
+
+	r = s.Modify(addressInt1,
+		addressInt2)
+	suite.Equal(datalayer.Result(0), r)
+
+	suite.Equal(s.Id(), "mySub")
+	suite.True(len(s.Addresses()) == 2)
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		suite.Fail("callback timeout")
+	}
+
+	suite.NotPanics(func() { client.DeleteSubscription(s) })
+	close(done)
+}

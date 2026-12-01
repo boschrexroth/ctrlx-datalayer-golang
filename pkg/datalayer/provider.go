@@ -26,7 +26,13 @@ package datalayer
 //#include <stdlib.h>
 //#include <provider.h>
 import "C"
-import "unsafe"
+import (
+	"time"
+	"unsafe"
+
+	fbs "github.com/boschrexroth/ctrlx-datalayer-golang/v2/pkg/fbs/comm/datalayer"
+	flatbuffers "github.com/google/flatbuffers/go"
+)
 
 // Provider interface to manage provider nodes.
 type Provider struct {
@@ -41,7 +47,7 @@ func DeleteProvider(p *Provider) {
 	if p.this == nil {
 		return
 	}
-	p.Stop()
+	_ = p.Stop()
 	C.DLR_providerDelete(p.this)
 	p.this = nil
 }
@@ -172,4 +178,29 @@ func (p *Provider) GetRejectedNodePaths() (Result, []string) {
 func (p *Provider) PublishEvent(data, eventtype *Variant) Result {
 	r := Result(C.DLR_providerPublishEvent(p.this, data.this, eventtype.this))
 	return r
+}
+
+// PublishEventDetailed publishes an event by constructing the EventInfo payload.
+// Parameter address is the address of the provider node.
+// Parameter eventType is the event type string.
+// Parameter sourceName is the source name.
+// Parameter payload is the payload data.
+func (p *Provider) PublishEventDetailed(address string, eventType string, sourceName string, payload *Variant) Result {
+	eventInfo := &fbs.EventInfoT{
+		EventType:      eventType,
+		SourceNode:     address,
+		SourceName:     sourceName,
+		Timestamp:      toFiletime(time.Now()),
+		SequenceNumber: 0, // Should be managed if auto-increment is not sufficient
+	}
+
+	builder := flatbuffers.NewBuilder(4096)
+	eventInfoPack := eventInfo.Pack(builder)
+	builder.Finish(eventInfoPack)
+
+	eventInfoVariant := NewVariant()
+	defer DeleteVariant(eventInfoVariant)
+	eventInfoVariant.SetFlatbuffers(builder.FinishedBytes())
+
+	return p.PublishEvent(payload, eventInfoVariant)
 }
