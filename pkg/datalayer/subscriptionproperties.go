@@ -111,6 +111,8 @@ func (s SubscriptionProperties) BuildJson() ([]byte, error) {
 			r["valueChange"] = "StatusValue"
 		case fbs.DataChangeTriggerStatusValueTimestamp:
 			r["valueChange"] = "StatusValueTimestamp"
+		case fbs.DataChangeTriggerEvent:
+			r["valueChange"] = "Event"
 		}
 		r["browselistChange"] = s.BrowseListChange
 		r["metadataChange"] = s.MetaDataChange

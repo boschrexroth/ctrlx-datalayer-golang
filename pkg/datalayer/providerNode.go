@@ -140,6 +140,7 @@ func DeleteProviderNode(n *ProviderNode) {
 	close(n.channels.OnRemove)
 	close(n.channels.OnBrowse)
 	close(n.channels.OnRead)
+	close(n.channels.OnWrite)
 	close(n.channels.OnMetadata)
 	if n.channels.OnSubscribe != nil {
 		close(n.channels.OnSubscribe)

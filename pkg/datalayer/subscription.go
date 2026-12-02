@@ -77,7 +77,7 @@ func (s *Subscription) Subscribe(addresses ...string) Result {
 
 	defer func() {
 		C.free(unsafe.Pointer(cId))
-		for i, _ := range addresses {
+		for i := range addresses {
 			C.free(unsafe.Pointer(cAddressView[i]))
 		}
 		C.free(unsafe.Pointer(cAddresses))
@@ -109,7 +109,7 @@ func (s *Subscription) Unsubscribe(addresses ...string) Result {
 
 	defer func() {
 		C.free(unsafe.Pointer(cId))
-		for i, _ := range addresses {
+		for i := range addresses {
 			C.free(unsafe.Pointer(cAddressView[i]))
 		}
 		C.free(unsafe.Pointer(cAddresses))
@@ -120,6 +120,43 @@ func (s *Subscription) Unsubscribe(addresses ...string) Result {
 		s.mx.Lock()
 		for _, address := range addresses {
 			delete(s.addresses, address)
+		}
+		s.mx.Unlock()
+	}
+	return Result(result)
+}
+
+// Modify modifies an existing subscriptions.
+// All addresses from the specified subscription will be replaced by the given addresses.
+// Parameter addresses is a string of addresses.
+// It returns the result.
+func (s *Subscription) Modify(addresses ...string) Result {
+	cId := C.CString(s.id)
+	size := C.size_t(unsafe.Sizeof((*C.char)(nil)))
+	length := C.size_t(len(addresses))
+	cAddresses := (**C.char)(C.malloc(length * size))
+	cAddressView := (*[1 << 30]*C.char)(unsafe.Pointer(cAddresses))[0:len(addresses):len(addresses)]
+	for i, address := range addresses {
+		cAddressView[i] = C.CString(address)
+	}
+
+	defer func() {
+		C.free(unsafe.Pointer(cId))
+		for i := range addresses {
+			C.free(unsafe.Pointer(cAddressView[i]))
+		}
+		C.free(unsafe.Pointer(cAddresses))
+	}()
+
+	s.mx.Lock()
+	s.addresses = make(map[string]struct{})
+	s.mx.Unlock()
+
+	result := C.DLR_clientSubscribeModifySync(s.client, cId, cAddresses, C.uint(len(addresses)))
+	if result == 0 {
+		s.mx.Lock()
+		for _, address := range addresses {
+			s.addresses[address] = struct{}{}
 		}
 		s.mx.Unlock()
 	}

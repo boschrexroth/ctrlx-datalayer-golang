@@ -58,7 +58,7 @@ const (
 // ResponseCallback function type
 type ResponseCallback = func(result Result, v *Variant)
 
-type notifyResponseCallback = func(result Result, notifyItems []NotifyItem)
+type notifyResponseCallback = func(result Result, notifyItems []NotifyItemInternal)
 
 // Client is an interface for the accessing of data from the system.
 type Client struct {
@@ -169,7 +169,7 @@ func (c *Client) CreateSubscription(id string, subscriptionProperties Subscripti
 		return nil, C.DL_INVALID_VALUE
 	}
 	data.SetFlatbuffers(propBytes)
-	notifyKey := notifyResponseRegister(func(result Result, notifyItems []NotifyItem) {
+	notifyKey := notifyResponseRegister(func(result Result, notifyItems []NotifyItemInternal) {
 		items := make(map[string]Variant)
 		for _, notifyItem := range notifyItems {
 			info := fbs.GetRootAsNotifyInfo(notifyItem.Info.GetFlatbuffers(), 0)
@@ -190,6 +190,67 @@ func (c *Client) CreateSubscription(id string, subscriptionProperties Subscripti
 }
 
 type OnSubscription func(result Result, items map[string]Variant)
+
+type OnSubscriptionDetailed func(result Result, items []NotifyItem)
+
+type OnEvent func(result Result, event NotifyItem)
+
+// CreateSubscriptionDetailed creates a subscription as configured in the subscriptionProperties, which returns value to the onSubscription callback.
+// It returns the status of function call.
+func (c *Client) CreateSubscriptionDetailed(id string, subscriptionProperties SubscriptionProperties, onSubscription OnSubscriptionDetailed) (*Subscription, Result) {
+	data := NewVariant()
+	defer DeleteVariant(data)
+	subscriptionProperties.Id = id
+	jsonBytes, err := subscriptionProperties.BuildJson()
+	if err != nil {
+		return nil, C.DL_INVALID_VALUE
+	}
+	propBytes, err := c.converter.JsonToFlatBuffer(jsonBytes)
+	if err != nil {
+		return nil, C.DL_INVALID_VALUE
+	}
+	data.SetFlatbuffers(propBytes)
+	notifyKey := notifyResponseRegister(func(result Result, notifyItems []NotifyItemInternal) {
+		items := make([]NotifyItem, 0, len(notifyItems))
+		for _, notifyItem := range notifyItems {
+			var info *fbs.NotifyInfoT
+			flat := notifyItem.Info.GetFlatbuffers()
+			if len(flat) > 0 {
+				info = fbs.GetRootAsNotifyInfo(flat, 0).UnPack()
+			}
+			items = append(items, NotifyItem{
+				Data: notifyItem.Data,
+				info: info,
+			})
+		}
+		onSubscription(result, items)
+	})
+	r := C.ClientCreateSubscriptionSync(c.this, data.this, notifyKey, nil)
+	if r != 0 {
+		return nil, Result(r)
+	}
+	return &Subscription{
+		id:        id,
+		client:    c.this,
+		notifyKey: notifyKey,
+		addresses: make(map[string]struct{}),
+	}, Result(r)
+}
+
+// CreateEventSubscription creates a subscription for events as configured in the subscriptionProperties, which returns events to the onEvent callback.
+// It returns the status of function call.
+func (c *Client) CreateEventSubscription(id string, subscriptionProperties SubscriptionProperties, onEvent OnEvent) (*Subscription, Result) {
+	// Ensure DataChangeTrigger is set to Event for event-only subscriptions
+	subscriptionProperties.DataChangeTrigger = fbs.DataChangeTriggerEvent
+
+	return c.CreateSubscriptionDetailed(id, subscriptionProperties, func(result Result, items []NotifyItem) {
+		for _, item := range items {
+			if item.IsEvent() {
+				onEvent(result, item)
+			}
+		}
+	})
+}
 
 // DeleteSubscription deletes a subscription.
 func (c *Client) DeleteSubscription(subscription *Subscription) {

@@ -22,11 +22,15 @@
 
 package datalayer
 
-//#include <stdbool.h>
-//#include <stdlib.h>
-//#include <factory.h>
+// #include <stdbool.h>
+// #include <stdlib.h>
+// #include <factory.h>
 import "C"
-import "unsafe"
+import (
+	"unsafe"
+
+	fbs "github.com/boschrexroth/ctrlx-datalayer-golang/v2/pkg/fbs/comm/datalayer"
+)
 
 // Factory class
 type Factory struct {
@@ -55,4 +59,30 @@ func (f *Factory) CreateProvider(remote string) *Provider {
 	defer C.free(unsafe.Pointer(cremote))
 	ptr := C.DLR_factoryCreateProvider(f.this, cremote)
 	return &Provider{this: ptr}
+}
+
+// OpenMemory opens shared memory at the given address for reading (user side).
+// It returns the result code and a User handle to access the shared memory.
+func (f *Factory) OpenMemory(address string) (Result, *User) {
+	caddress := C.CString(address)
+	defer C.free(unsafe.Pointer(caddress))
+
+	var cuser C.DLR_USER
+	result := C.DLR_factoryOpenMemory(f.this, &cuser, caddress)
+	if Result(result) != ResultOk {
+		return Result(result), nil
+	}
+	return Result(result), &User{factory: f.this, this: cuser}
+}
+
+func (f *Factory) CreateMemory(address string, provider *Provider, size uint64, memory_type fbs.MemoryType) (Result, *Owner) {
+	caddress := C.CString(address)
+	defer C.free(unsafe.Pointer(caddress))
+
+	var cowner C.DLR_OWNER
+	result := C.DLR_factoryCreateMemorySync(f.this, &cowner, caddress, C.DLR_PROVIDER(unsafe.Pointer(provider.this)), C.size_t(size), C.DLR_MEMORYTYPE(memory_type))
+	if Result(result) != ResultOk {
+		return Result(result), nil
+	}
+	return Result(result), &Owner{factory: f.this, this: cowner}
 }
