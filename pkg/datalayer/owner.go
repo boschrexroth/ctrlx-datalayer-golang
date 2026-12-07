@@ -23,6 +23,8 @@ import (
 type Owner struct {
 	factory C.DLR_FACTORY
 	this    C.DLR_OWNER
+	data 	*C.uint8_t
+	slice   []byte
 }
 
 // BeginAccess grants write access to the shared memory.
@@ -34,18 +36,22 @@ func (o *Owner) BeginAccess(revision uint32) (Result, []byte) {
 	if result != ResultOk {
 		return result, nil
 	}
-	var data *C.uint8_t
-	r := C.DLR_ownerBeginAccess(o.this, &data, C.uint32_t(revision))
+	r := C.DLR_ownerBeginAccess(o.this, &o.data, C.uint32_t(revision))
 	if Result(r) != ResultOk {
 		return Result(r), nil
 	}
 	// unsafe.Slice wraps the C pointer without copying — direct shared memory access
-	b := unsafe.Slice((*byte)(unsafe.Pointer(data)), size)
-	return Result(r), b
+	o.slice = unsafe.Slice((*byte)(unsafe.Pointer(o.data)), size)
+	return Result(r), o.slice
 }
 
 // EndAccess releases write access to the shared memory.
 func (o *Owner) EndAccess() Result {
+	if o.data == nil {
+		return ResultOk
+	}
+	o.data = nil
+	o.slice = nil
 	r := C.DLR_ownerEndAccess(o.this)
 	return Result(r)
 }

@@ -53,13 +53,13 @@ func ExampleUser_BeginAccess() {
 
 	r, mm := u.GetMemoryMap()
 
-	// BeginAccess requests read access to the shared memory.
+	// BeginAccess grants access to the shared memory for reading and writing.
 	r, ptr := u.BeginAccess(mm.Revision)
 	if r != datalayer.ResultOk {
 		return
 	}
 
-	// The returned []byte is a copy of the shared memory at the time of access.
+	// The returned []byte directly references the shared memory and can be modified.
 	for i := 0; i < len(ptr); i++ {
 		println(ptr[i])
 	}

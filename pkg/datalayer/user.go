@@ -17,35 +17,43 @@ import (
 	fbs "github.com/boschrexroth/ctrlx-datalayer-golang/v2/pkg/fbs/comm/datalayer"
 )
 
-// User provides read access to a shared real-time memory region.
+// User provides access to a shared real-time memory region.
+// The memory can be read or modified through the slice returned by BeginAccess.
 // Obtain a User via the Factory and close it with DeleteUser when done.
 type User struct {
 	factory C.DLR_FACTORY
 	this    C.DLR_USER
+	data 	*C.uint8_t
+	slice   []byte
 }
 
-// EndAccess releases read access to the shared memory acquired by BeginAccess.
+// EndAccess releases access to the shared memory acquired by BeginAccess.
 func (u *User) EndAccess() Result {
+	if u.data == nil {
+		return ResultOk
+	}
+	u.data = nil
+	u.slice = nil
 	r := C.DLR_userEndAccess(u.this)
 	return Result(r)
 }
 
-// BeginAccess requests read access to the shared memory.
-// revision must match the revision number from the memory map.
-// The returned []byte is a copy of the shared memory at the time of access.
+// BeginAccess grants access to the shared memory.
+// The returned []byte slice directly references the shared memory; no copy is made.
+// Write to the slice to modify the shared memory in place.
 // Call EndAccess when done.
 func (u *User) BeginAccess(revision uint32) (Result, []byte) {
 	result, size := u.GetSize()
 	if result != ResultOk {
 		return result, nil
 	}
-	var data *C.uint8_t
-	cr := C.DLR_userBeginAccess(u.this, &data, C.uint32_t(revision))
+	cr := C.DLR_userBeginAccess(u.this, &u.data, C.uint32_t(revision))
 	if Result(cr) != ResultOk {
 		return Result(cr), nil
 	}
-	slice := C.GoBytes(unsafe.Pointer(data), C.int(size))
-	return Result(cr), slice
+	// Create a Go slice over the C memory without copying.
+	u.slice = unsafe.Slice((*byte)(unsafe.Pointer(u.data)), size)
+	return Result(cr), u.slice
 }
 
 // GetSize returns the size of the shared memory in bytes.

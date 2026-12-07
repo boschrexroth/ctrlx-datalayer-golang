@@ -61,7 +61,7 @@ func (f *Factory) CreateProvider(remote string) *Provider {
 	return &Provider{this: ptr}
 }
 
-// OpenMemory opens shared memory at the given address for reading (user side).
+// OpenMemory opens shared memory at the given address for user-side access.
 // It returns the result code and a User handle to access the shared memory.
 func (f *Factory) OpenMemory(address string) (Result, *User) {
 	caddress := C.CString(address)
