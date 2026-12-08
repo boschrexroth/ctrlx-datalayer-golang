@@ -93,3 +93,9 @@ func (d *System) SetBfbsPath(path string) {
 	defer C.free(unsafe.Pointer(cpath))
 	C.DLR_systemSetBfbsPath(d.this, cpath)
 }
+
+// This returns the underlying C.DLR_SYSTEM instance. This might be necessary for advanced usage scenarios
+// where other native libraries that should work on the same DLR_SYSTEM instance are used.
+func (d *System) This() C.DLR_SYSTEM {
+	return d.this
+}
