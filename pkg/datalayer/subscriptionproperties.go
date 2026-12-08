@@ -24,6 +24,7 @@ package datalayer
 
 import (
 	"encoding/json"
+	"fmt"
 
 	fbs "github.com/boschrexroth/ctrlx-datalayer-golang/v2/pkg/fbs/comm/datalayer"
 )
@@ -136,6 +137,20 @@ func (s SubscriptionProperties) BuildJson() ([]byte, error) {
 		r := make(map[string]interface{})
 		p["rule"] = r
 		r["rateLimit"] = s.RateLimit
+		rs := v["rules"].([]interface{})
+		rs = append(rs, p)
+		v["rules"] = rs
+	}
+	// The broker defaults to sampling in the PublishInterval if SamplingInterval == 0
+	if s.SamplingInterval != 0 {
+		if s.SamplingInterval%1000 != 0 {
+			return nil, fmt.Errorf("SamplingInterval must be a multiple of 1000 µs, got %d", s.SamplingInterval)
+		}
+		p := make(map[string]interface{})
+		p["rule_type"] = "Sampling"
+		r := make(map[string]interface{})
+		p["rule"] = r
+		r["samplingInterval"] = s.SamplingInterval
 		rs := v["rules"].([]interface{})
 		rs = append(rs, p)
 		v["rules"] = rs
